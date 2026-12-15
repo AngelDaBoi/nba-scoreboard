@@ -1,0 +1,1383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NBA Broadcast Scoreboard</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Roboto Condensed for broadcast typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Roboto+Condensed:ital,wght@0,700;0,900;1,700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #090d16;
+            color: #f8fafc;
+            overflow-x: hidden;
+        }
+        .font-broadcast {
+            font-family: 'Roboto Condensed', sans-serif;
+        }
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+        /* Smooth team color transitions */
+        .team-transition {
+            transition: background-color 0.45s cubic-bezier(0.16, 1, 0.3, 1), 
+                        border-color 0.45s cubic-bezier(0.16, 1, 0.3, 1), 
+                        color 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+                        box-shadow 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        /* Broadcast metallic sheen overlay */
+        .broadcast-sheen {
+            background: linear-gradient(180deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.02) 48%, rgba(0,0,0,0.28) 100%);
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+        /* OBS Transparent / Chroma mode support */
+        body.obs-mode {
+            background-color: #05080f;
+        }
+        body.obs-chroma {
+            background-color: #00b140 !important;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between selection:bg-blue-500 selection:text-white">
+
+    <!-- Top Navigation Bar (Hidden in Broadcast Mode) -->
+    <header id="top-header" class="border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-md sticky top-0 z-40 transition-all duration-300">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-blue-600 via-slate-800 to-red-600 p-0.5 shadow-lg">
+                    <div class="w-full h-full bg-slate-950 rounded-[7px] flex items-center justify-center">
+                        <i data-lucide="tv" class="w-5 h-5 text-white"></i>
+                    </div>
+                </div>
+                <div>
+                    <h1 class="font-broadcast font-black text-xl tracking-wider uppercase text-white leading-none">CourtSide <span class="text-blue-500">HUD</span></h1>
+                    <p class="text-[11px] text-slate-400 font-medium tracking-wide">NBA Broadcast Scoreboard Engine</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Live Sync Pill Toggle in Header -->
+                <button id="live-sync-toggle-btn" onclick="toggleLiveSync()" class="flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-xs sm:text-sm font-bold border border-emerald-500/40 transition active:scale-95" title="Auto-sync live NBA scores whenever you look at this tab">
+                    <span id="live-sync-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span id="live-sync-btn-label">Live Sync: ON</span>
+                </button>
+                <button onclick="swapTeams()" class="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-semibold border border-slate-700/70 transition active:scale-95" title="Swap Away and Home Teams">
+                    <i data-lucide="arrow-left-right" class="w-4 h-4 text-blue-400"></i>
+                    <span class="hidden sm:inline">Swap Sides</span>
+                </button>
+                <button onclick="toggleBroadcastMode()" class="flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold shadow-lg shadow-blue-600/25 transition active:scale-95">
+                    <i data-lucide="monitor-play" class="w-4 h-4"></i>
+                    <span>OBS / Broadcast Mode</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Floating Exit Broadcast Mode Controls (Visible ONLY in Broadcast Mode) -->
+    <div id="broadcast-floating-bar" class="hidden fixed top-4 right-4 z-50 flex items-center gap-2 bg-slate-950/85 backdrop-blur-md p-1.5 rounded-xl border border-slate-800 shadow-2xl opacity-30 hover:opacity-100 transition-opacity duration-300">
+        <button onclick="cycleObsBackground()" id="chroma-btn" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>
+            <span id="chroma-label">BG: Dark</span>
+        </button>
+        <button onclick="toggleBroadcastMode()" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-bold text-white flex items-center gap-1.5 transition">
+            <i data-lucide="minimize-2" class="w-3.5 h-3.5"></i>
+            <span>Exit Overlay</span>
+        </button>
+    </div>
+
+    <!-- Main Stage -->
+    <main id="main-stage" class="flex-1 flex flex-col items-center justify-center px-3 sm:px-6 py-6 sm:py-10 max-w-7xl w-full mx-auto gap-8">
+
+        <!-- LIVE BROADCAST SCOREBOARD BUG -->
+        <section aria-label="Live Scoreboard Display" class="w-full max-w-5xl mx-auto">
+            <!-- Broadcast Top Tag -->
+            <div class="flex items-center justify-between px-4 mb-2">
+                <div class="flex items-center gap-2">
+                    <span id="live-indicator-dot" class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
+                    <span id="broadcast-feed-label" class="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">NBA ON AIR • HD BROADCAST FEED</span>
+                </div>
+                <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider hidden sm:block" id="matchup-subtitle">
+                    AWAY @ HOME
+                </div>
+            </div>
+
+            <!-- Main Scoreboard Bar Container -->
+            <div class="relative rounded-2xl overflow-hidden shadow-[0_25px_60px_-15px_rgba(0,0,0,0.85)] border border-slate-700/80 bg-slate-900">
+                <div class="grid grid-cols-1 lg:grid-cols-12">
+
+                    <!-- AWAY TEAM MODULE (5 cols on lg) -->
+                    <div id="away-banner" class="lg:col-span-5 relative team-transition overflow-hidden" style="background-color: #006BB6;">
+                        <div class="broadcast-sheen absolute inset-0 pointer-events-none"></div>
+                        <!-- Secondary accent stripe -->
+                        <div id="away-accent-bar" class="h-1.5 w-full team-transition" style="background-color: #F58426;"></div>
+                        
+                        <div class="relative p-4 sm:p-5 flex items-center justify-between gap-3">
+                            <!-- Team Badge + Name -->
+                            <div class="flex items-center gap-3.5 min-w-0">
+                                <!-- Dynamic Team Logo Shield -->
+                                <div id="away-badge" class="w-14 h-14 sm:w-16 sm:h-16 rounded-xl flex-shrink-0 flex items-center justify-center shadow-lg border-2 team-transition relative overflow-hidden p-1.5" style="background-color: #006BB6; border-color: #F58426;">
+                                    <svg viewBox="0 0 64 64" class="w-full h-full absolute inset-0 opacity-15 pointer-events-none">
+                                        <circle cx="32" cy="32" r="26" fill="none" stroke="currentColor" stroke-width="3"/>
+                                        <path d="M6 32 H58 M32 6 V58 M13 13 Q32 32 13 51 M51 13 Q32 32 51 51" fill="none" stroke="currentColor" stroke-width="2.5"/>
+                                    </svg>
+                                    <img id="away-logo-img" src="https://a.espncdn.com/i/teamlogos/nba/500/ny.png" alt="New York Knicks Logo" class="relative z-10 w-full h-full object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.55)]" onerror="this.classList.add('hidden'); document.getElementById('away-badge-abbr').classList.remove('hidden');">
+                                    <span id="away-badge-abbr" class="hidden relative z-10 font-broadcast font-black text-xl sm:text-2xl tracking-tighter text-white drop-shadow">NYK</span>
+                                </div>
+
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-2">
+                                        <span id="away-city" class="text-xs sm:text-sm font-bold uppercase tracking-wider text-white/85 truncate">New York</span>
+                                        <!-- Possession Indicator Away -->
+                                        <span id="away-possession-badge" class="opacity-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/40 text-amber-300 text-[10px] font-black uppercase tracking-wider border border-white/15 transition-opacity duration-200">
+                                            <span class="w-2 h-2 rounded-full bg-amber-400"></span> POSS
+                                        </span>
+                                    </div>
+                                    <h2 id="away-name" class="font-broadcast font-black text-2xl sm:text-3xl uppercase tracking-tight text-white leading-none mt-0.5 truncate drop-shadow-sm">Knicks</h2>
+                                    
+                                    <!-- Away Timeouts Tracker (Hidden by default) -->
+                                    <div id="away-timeouts-row" class="hidden flex items-center gap-1.5 mt-2.5" title="Click dots to toggle Away Timeouts">
+                                        <span class="text-[10px] font-bold uppercase tracking-wider text-white/70 mr-1">TOL</span>
+                                        <div id="away-timeouts-display" class="flex items-center gap-1"></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Away Score -->
+                            <div class="flex items-center">
+                                <div id="away-score-display" class="font-broadcast font-black text-5xl sm:text-6xl text-white tabular-nums tracking-tight drop-shadow-[0_4px_8px_rgba(0,0,0,0.45)]">
+                                    0
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- CENTER CLOCK & PERIOD MODULE (2 cols on lg) -->
+                    <div class="lg:col-span-2 bg-slate-950 border-y lg:border-y-0 lg:border-x border-slate-800 flex flex-row lg:flex-col items-center justify-between lg:justify-center px-5 py-3 lg:py-4 gap-2 relative">
+                        <!-- Period Pill -->
+                        <div class="flex items-center gap-2">
+                            <span id="period-display" class="px-3 py-0.5 rounded-md bg-slate-800 border border-slate-700 font-broadcast font-black text-sm sm:text-base tracking-wider text-amber-400 uppercase">
+                                1ST
+                            </span>
+                        </div>
+
+                        <!-- Main Game Clock -->
+                        <div id="game-clock-display" class="font-broadcast font-black text-3xl sm:text-4xl text-white tabular-nums tracking-tight leading-none my-0.5">
+                            12:00
+                        </div>
+
+                        <!-- Shot Clock Box -->
+                        <div id="shot-clock-container" class="flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-900 border border-slate-800">
+                            <span class="text-[10px] font-bold uppercase tracking-widest text-slate-400">SHOT</span>
+                            <span id="shot-clock-display" class="font-broadcast font-black text-lg sm:text-xl text-red-500 tabular-nums leading-none">24</span>
+                        </div>
+                    </div>
+
+                    <!-- HOME TEAM MODULE (5 cols on lg) -->
+                    <div id="home-banner" class="lg:col-span-5 relative team-transition overflow-hidden" style="background-color: #98002E;">
+                        <div class="broadcast-sheen absolute inset-0 pointer-events-none"></div>
+                        <!-- Secondary accent stripe -->
+                        <div id="home-accent-bar" class="h-1.5 w-full team-transition" style="background-color: #F9A01B;"></div>
+
+                        <div class="relative p-4 sm:p-5 flex items-center justify-between gap-3 flex-row-reverse lg:flex-row">
+                            <!-- Home Score (Left on Desktop for symmetrical broadcast look, Right on Mobile) -->
+                            <div class="flex items-center order-2 lg:order-1">
+                                <div id="home-score-display" class="font-broadcast font-black text-5xl sm:text-6xl text-white tabular-nums tracking-tight drop-shadow-[0_4px_8px_rgba(0,0,0,0.45)]">
+                                    0
+                                </div>
+                            </div>
+
+                            <!-- Team Name + Badge -->
+                            <div class="flex items-center gap-3.5 min-w-0 order-1 lg:order-2 lg:text-right lg:flex-row-reverse">
+                                <!-- Dynamic Team Logo Shield -->
+                                <div id="home-badge" class="w-14 h-14 sm:w-16 sm:h-16 rounded-xl flex-shrink-0 flex items-center justify-center shadow-lg border-2 team-transition relative overflow-hidden p-1.5" style="background-color: #98002E; border-color: #F9A01B;">
+                                    <svg viewBox="0 0 64 64" class="w-full h-full absolute inset-0 opacity-15 pointer-events-none">
+                                        <circle cx="32" cy="32" r="26" fill="none" stroke="currentColor" stroke-width="3"/>
+                                        <path d="M6 32 H58 M32 6 V58 M13 13 Q32 32 13 51 M51 13 Q32 32 51 51" fill="none" stroke="currentColor" stroke-width="2.5"/>
+                                    </svg>
+                                    <img id="home-logo-img" src="https://a.espncdn.com/i/teamlogos/nba/500/mia.png" alt="Miami Heat Logo" class="relative z-10 w-full h-full object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.55)]" onerror="this.classList.add('hidden'); document.getElementById('home-badge-abbr').classList.remove('hidden');">
+                                    <span id="home-badge-abbr" class="hidden relative z-10 font-broadcast font-black text-xl sm:text-2xl tracking-tighter text-white drop-shadow">MIA</span>
+                                </div>
+
+                                <div class="min-w-0 flex flex-col lg:items-end">
+                                    <div class="flex items-center gap-2 lg:flex-row-reverse">
+                                        <span id="home-city" class="text-xs sm:text-sm font-bold uppercase tracking-wider text-white/85 truncate">Miami</span>
+                                        <!-- Possession Indicator Home -->
+                                        <span id="home-possession-badge" class="opacity-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/40 text-amber-300 text-[10px] font-black uppercase tracking-wider border border-white/15 transition-opacity duration-200">
+                                            POSS <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                                        </span>
+                                    </div>
+                                    <h2 id="home-name" class="font-broadcast font-black text-2xl sm:text-3xl uppercase tracking-tight text-white leading-none mt-0.5 truncate drop-shadow-sm">Heat</h2>
+                                    
+                                    <!-- Home Timeouts Tracker (Hidden by default) -->
+                                    <div id="home-timeouts-row" class="hidden flex items-center gap-1.5 mt-2.5 lg:flex-row-reverse" title="Click dots to toggle Home Timeouts">
+                                        <span class="text-[10px] font-bold uppercase tracking-wider text-white/70 ml-1">TOL</span>
+                                        <div id="home-timeouts-display" class="flex items-center gap-1"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </section>
+
+        <!-- LIVE FEED & AUTO-REFRESH BAR (Hidden in Broadcast Mode) -->
+        <section id="live-sync-bar" aria-label="Live ESPN Score Sync Controls" class="w-full max-w-6xl mx-auto bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3.5 transition-all duration-300">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-3 flex-1 min-w-0">
+                <div class="flex items-center gap-2 flex-shrink-0">
+                    <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                        <i data-lucide="radio" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <div class="text-xs font-extrabold uppercase tracking-wider text-white flex items-center gap-1.5">
+                            <span>ESPN Live Feed</span>
+                            <span id="on-look-badge" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 border border-blue-500/30">Auto-Sync on View</span>
+                        </div>
+                        <p id="live-sync-status" class="text-[11px] text-slate-400 truncate max-w-md">Initializing live NBA scoreboard feed...</p>
+                    </div>
+                </div>
+
+                <!-- Today's Live / Scheduled Games Quick-Pick Dropdown -->
+                <div class="relative flex-1 max-w-md">
+                    <label for="espn-game-select" class="sr-only">Quick-Pick Today's NBA Game</label>
+                    <select id="espn-game-select" onchange="selectEspnGame(this.value)" class="w-full appearance-none bg-slate-950 border border-slate-700 hover:border-slate-500 text-slate-200 text-xs sm:text-sm font-semibold rounded-xl px-3.5 py-2 pr-9 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition cursor-pointer">
+                        <option value="">Loading today's NBA slate...</option>
+                    </select>
+                    <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-between sm:justify-end gap-2 flex-shrink-0">
+                <span id="manual-override-pill" class="hidden text-[11px] font-bold px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                    Manual Override Active
+                </span>
+                <select id="poll-rate-select" onchange="updatePollRate(this.value)" title="Live Feed Sync Speed" class="appearance-none bg-slate-950 border border-slate-700 hover:border-slate-500 text-slate-300 text-xs font-bold rounded-xl px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer">
+                    <option value="5000" selected>Sync: 5s + 1s Clock</option>
+                    <option value="1000">Sync: 1s Turbo</option>
+                    <option value="15000">Sync: 15s Eco</option>
+                </select>
+                <button onclick="manualRefreshLiveSync()" id="sync-now-btn" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700 transition active:scale-95">
+                    <i data-lucide="refresh-cw" id="sync-now-icon" class="w-3.5 h-3.5 text-emerald-400"></i>
+                    <span>Sync Now</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- OPERATOR CONTROL DECK (Hidden in Broadcast Mode) -->
+        <section id="control-panel" class="w-full max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 transition-all duration-300">
+
+            <!-- AWAY TEAM CONTROLS (4 Cols) -->
+            <div class="lg:col-span-4 bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col justify-between gap-5">
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-xs font-extrabold uppercase tracking-wider text-blue-400 flex items-center gap-1.5">
+                            <i data-lucide="plane" class="w-3.5 h-3.5"></i> Away Team
+                        </span>
+                        <span id="away-conf-tag" class="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-400">Eastern</span>
+                    </div>
+
+                    <!-- Away Team Dropdown -->
+                    <label for="away-team-select" class="sr-only">Select Away Team</label>
+                    <div class="relative">
+                        <select id="away-team-select" onchange="selectTeam('away', this.value)" class="w-full appearance-none bg-slate-950 border border-slate-700 hover:border-slate-500 text-white text-sm font-semibold rounded-xl px-3.5 py-2.5 pr-10 focus:outline-none focus:ring-2 focus:ring-blue-500 transition cursor-pointer">
+                        </select>
+                        <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                    </div>
+                </div>
+
+                <!-- Away Score Controls -->
+                <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl p-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Score Adjuster</span>
+                        <button onclick="setScore('away', 0, true)" class="text-[11px] font-semibold text-slate-500 hover:text-red-400 transition">Reset 0</button>
+                    </div>
+                    <div class="flex items-center gap-2 mb-3">
+                        <input type="number" id="away-score-input" min="0" max="999" value="0" oninput="handleDirectScoreInput('away', this.value)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-center font-broadcast font-black text-2xl text-white tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div class="grid grid-cols-4 gap-2">
+                        <button onclick="adjustScore('away', -1, true)" class="py-2 rounded-lg bg-slate-800 hover:bg-red-950/80 hover:text-red-300 border border-slate-700/80 font-bold text-sm text-slate-300 transition active:scale-95">-1</button>
+                        <button onclick="adjustScore('away', 1, true)" class="py-2 rounded-lg bg-slate-800 hover:bg-emerald-950/80 hover:text-emerald-300 border border-slate-700/80 font-bold text-sm text-white transition active:scale-95">+1</button>
+                        <button onclick="adjustScore('away', 2, true)" class="py-2 rounded-lg bg-blue-600/20 hover:bg-blue-600/40 border border-blue-500/40 font-bold text-sm text-blue-300 transition active:scale-95">+2</button>
+                        <button onclick="adjustScore('away', 3, true)" class="py-2 rounded-lg bg-indigo-600/25 hover:bg-indigo-600/45 border border-indigo-500/40 font-bold text-sm text-indigo-300 transition active:scale-95">+3</button>
+                    </div>
+                </div>
+
+                <!-- Away Timeouts Quick Control -->
+                <div class="flex items-center justify-between pt-1">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Timeouts Left</span>
+                        <button onclick="toggleTimeoutsVisibility()" id="to-vis-btn" class="text-[10px] font-bold text-blue-400 hover:underline">Show</button>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <button onclick="changeTimeouts('away', -1)" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center font-bold text-sm transition">-</button>
+                        <span id="away-to-count" class="w-6 text-center font-bold text-sm text-white tabular-nums">7</span>
+                        <button onclick="changeTimeouts('away', 1)" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center font-bold text-sm transition">+</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CENTER CLOCK, PERIOD & POSSESSION CONTROLS (4 Cols) -->
+            <div class="lg:col-span-4 bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col justify-between gap-4">
+                
+                <!-- Period Selector -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-extrabold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                            <i data-lucide="layers" class="w-3.5 h-3.5"></i> Quarter / Period
+                        </span>
+                    </div>
+                    <div class="grid grid-cols-7 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800" id="period-buttons">
+                        <button onclick="setPeriod('1ST', true)" data-period="1ST" class="period-btn py-1.5 rounded-lg text-xs font-bold transition bg-amber-500 text-slate-950">1ST</button>
+                        <button onclick="setPeriod('2ND', true)" data-period="2ND" class="period-btn py-1.5 rounded-lg text-xs font-bold transition">2ND</button>
+                        <button onclick="setPeriod('3RD', true)" data-period="3RD" class="period-btn py-1.5 rounded-lg text-xs font-bold transition">3RD</button>
+                        <button onclick="setPeriod('4TH', true)" data-period="4TH" class="period-btn py-1.5 rounded-lg text-xs font-bold transition">4TH</button>
+                        <button onclick="setPeriod('OT', true)" data-period="OT" class="period-btn py-1.5 rounded-lg text-xs font-bold transition">OT</button>
+                        <button onclick="setPeriod('2OT', true)" data-period="2OT" class="period-btn py-1.5 rounded-lg text-xs font-bold transition">2OT</button>
+                        <button onclick="setPeriod('FINAL', true)" data-period="FINAL" class="period-btn py-1.5 rounded-lg text-[11px] font-bold transition">END</button>
+                    </div>
+                </div>
+
+                <!-- Custom Clock Picker & Controls -->
+                <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl p-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Game Clock</span>
+                        <div class="flex items-center gap-1.5">
+                            <button onclick="resetGameClock(12, 0)" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-300 transition">12:00</button>
+                            <button onclick="resetGameClock(5, 0)" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-300 transition">5:00 OT</button>
+                        </div>
+                    </div>
+
+                    <!-- Custom Min : Sec Inputs -->
+                    <div class="flex items-center justify-center gap-2 mb-3">
+                        <div class="flex-1">
+                            <label for="clock-min-input" class="block text-[10px] uppercase text-slate-500 font-bold text-center mb-0.5">Min</label>
+                            <input type="number" id="clock-min-input" min="0" max="99" value="12" onchange="applyCustomClock()" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-1.5 text-center font-broadcast font-bold text-xl text-white tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-500">
+                        </div>
+                        <span class="font-broadcast font-black text-2xl text-slate-500 mt-4">:</span>
+                        <div class="flex-1">
+                            <label for="clock-sec-input" class="block text-[10px] uppercase text-slate-500 font-bold text-center mb-0.5">Sec</label>
+                            <input type="number" id="clock-sec-input" min="0" max="59" value="00" onchange="applyCustomClock()" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-1.5 text-center font-broadcast font-bold text-xl text-white tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-500">
+                        </div>
+                    </div>
+
+                    <!-- Start / Pause Button -->
+                    <button id="clock-toggle-btn" onclick="toggleClock()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition active:scale-98">
+                        <i data-lucide="play" class="w-4 h-4 fill-current"></i>
+                        <span>Start Game Clock</span>
+                    </button>
+                </div>
+
+                <!-- Shot Clock & Possession Row -->
+                <div class="grid grid-cols-2 gap-3">
+                    <!-- Shot Clock Control -->
+                    <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl p-3 flex flex-col justify-between">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Shot Clock</span>
+                            <button onclick="toggleShotClockVisibility()" id="sc-vis-btn" class="text-[10px] font-bold text-blue-400 hover:underline">Hide</button>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button onclick="resetShotClock(24)" class="flex-1 py-1.5 rounded-lg bg-red-600/20 hover:bg-red-600/35 border border-red-500/40 text-red-300 font-broadcast font-bold text-sm transition active:scale-95">24s</button>
+                            <button onclick="resetShotClock(14)" class="flex-1 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-300 font-broadcast font-bold text-sm transition active:scale-95">14s</button>
+                        </div>
+                    </div>
+
+                    <!-- Possession Selector -->
+                    <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl p-3 flex flex-col justify-between">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Possession</span>
+                        <div class="grid grid-cols-3 gap-1">
+                            <button onclick="setPossession('away')" id="poss-away-btn" class="py-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white font-bold text-xs transition">AWAY</button>
+                            <button onclick="setPossession('none')" id="poss-none-btn" class="py-1.5 rounded-lg bg-slate-700 text-white font-bold text-xs transition">OFF</button>
+                            <button onclick="setPossession('home')" id="poss-home-btn" class="py-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white font-bold text-xs transition">HOME</button>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- HOME TEAM CONTROLS (4 Cols) -->
+            <div class="lg:col-span-4 bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col justify-between gap-5">
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                            <i data-lucide="home" class="w-3.5 h-3.5"></i> Home Team
+                        </span>
+                        <span id="home-conf-tag" class="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-400">Eastern</span>
+                    </div>
+
+                    <!-- Home Team Dropdown -->
+                    <label for="home-team-select" class="sr-only">Select Home Team</label>
+                    <div class="relative">
+                        <select id="home-team-select" onchange="selectTeam('home', this.value)" class="w-full appearance-none bg-slate-950 border border-slate-700 hover:border-slate-500 text-white text-sm font-semibold rounded-xl px-3.5 py-2.5 pr-10 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition cursor-pointer">
+                        </select>
+                        <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                    </div>
+                </div>
+
+                <!-- Home Score Controls -->
+                <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl p-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Score Adjuster</span>
+                        <button onclick="setScore('home', 0, true)" class="text-[11px] font-semibold text-slate-500 hover:text-red-400 transition">Reset 0</button>
+                    </div>
+                    <div class="flex items-center gap-2 mb-3">
+                        <input type="number" id="home-score-input" min="0" max="999" value="0" oninput="handleDirectScoreInput('home', this.value)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-center font-broadcast font-black text-2xl text-white tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                    <div class="grid grid-cols-4 gap-2">
+                        <button onclick="adjustScore('home', -1, true)" class="py-2 rounded-lg bg-slate-800 hover:bg-red-950/80 hover:text-red-300 border border-slate-700/80 font-bold text-sm text-slate-300 transition active:scale-95">-1</button>
+                        <button onclick="adjustScore('home', 1, true)" class="py-2 rounded-lg bg-slate-800 hover:bg-emerald-950/80 hover:text-emerald-300 border border-slate-700/80 font-bold text-sm text-white transition active:scale-95">+1</button>
+                        <button onclick="adjustScore('home', 2, true)" class="py-2 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/40 border border-emerald-500/40 font-bold text-sm text-emerald-300 transition active:scale-95">+2</button>
+                        <button onclick="adjustScore('home', 3, true)" class="py-2 rounded-lg bg-teal-600/25 hover:bg-teal-600/45 border border-teal-500/40 font-bold text-sm text-teal-300 transition active:scale-95">+3</button>
+                    </div>
+                </div>
+
+                <!-- Home Timeouts Quick Control -->
+                <div class="flex items-center justify-between pt-1">
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Timeouts Left</span>
+                    <div class="flex items-center gap-1.5">
+                        <button onclick="changeTimeouts('home', -1)" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center font-bold text-sm transition">-</button>
+                        <span id="home-to-count" class="w-6 text-center font-bold text-sm text-white tabular-nums">7</span>
+                        <button onclick="changeTimeouts('home', 1)" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center font-bold text-sm transition">+</button>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- Footer (Hidden in Broadcast Mode) -->
+    <footer id="bottom-footer" class="border-t border-slate-900 py-4 px-6 text-center text-xs text-slate-500">
+        Auto-refreshes live NBA scores every time you switch back to this tab or window. Press <kbd class="px-1.5 py-0.5 bg-slate-800 text-slate-300 rounded border border-slate-700 font-mono">Space</kbd> to Start/Pause the local clock.
+    </footer>
+
+    <script>
+        const ESPN_NBA_SCOREBOARD_URL = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard';
+        const STORAGE_CACHE_KEY = 'courtside_nba_scoreboard_cache_v2';
+
+        // Map ESPN short abbreviations to our canonical 3-letter franchise IDs
+        const ESPN_ABBR_MAP = {
+            'GS': 'GSW', 'GSW': 'GSW',
+            'NO': 'NOP', 'NOP': 'NOP',
+            'NY': 'NYK', 'NYK': 'NYK',
+            'SA': 'SAS', 'SAS': 'SAS',
+            'UTAH': 'UTA', 'UTA': 'UTA',
+            'WSH': 'WAS', 'WAS': 'WAS',
+            'PHO': 'PHX', 'PHX': 'PHX',
+            'BKN': 'BKN', 'BRK': 'BKN'
+        };
+
+        function normalizeTeamAbbr(abbr) {
+            if (!abbr) return '';
+            const upper = abbr.toUpperCase().trim();
+            return ESPN_ABBR_MAP[upper] || upper;
+        }
+
+        // Convert canonical 3-letter ID to ESPN's CDN logo slug
+        const ESPN_LOGO_SLUG = {
+            'GSW': 'gs',
+            'NOP': 'no',
+            'NYK': 'ny',
+            'SAS': 'sa',
+            'UTA': 'utah',
+            'WAS': 'wsh'
+        };
+
+        function getTeamLogoUrl(teamId) {
+            const slug = (ESPN_LOGO_SLUG[teamId] || teamId || '').toLowerCase();
+            return `https://a.espncdn.com/i/teamlogos/nba/500/${slug}.png`;
+        }
+
+        // Complete Database of all 30 Current NBA Franchises
+        const NBA_TEAMS = [
+            { id: 'ATL', city: 'Atlanta', name: 'Hawks', abbr: 'ATL', primary: '#E03A3E', secondary: '#C1D32F', conf: 'Eastern' },
+            { id: 'BOS', city: 'Boston', name: 'Celtics', abbr: 'BOS', primary: '#007A33', secondary: '#BA9653', conf: 'Eastern' },
+            { id: 'BKN', city: 'Brooklyn', name: 'Nets', abbr: 'BKN', primary: '#111111', secondary: '#FFFFFF', conf: 'Eastern' },
+            { id: 'CHA', city: 'Charlotte', name: 'Hornets', abbr: 'CHA', primary: '#1D1160', secondary: '#00788C', conf: 'Eastern' },
+            { id: 'CHI', city: 'Chicago', name: 'Bulls', abbr: 'CHI', primary: '#CE1141', secondary: '#111111', conf: 'Eastern' },
+            { id: 'CLE', city: 'Cleveland', name: 'Cavaliers', abbr: 'CLE', primary: '#860038', secondary: '#FDBB30', conf: 'Eastern' },
+            { id: 'DAL', city: 'Dallas', name: 'Mavericks', abbr: 'DAL', primary: '#00538C', secondary: '#B8C4CA', conf: 'Western' },
+            { id: 'DEN', city: 'Denver', name: 'Nuggets', abbr: 'DEN', primary: '#0E2240', secondary: '#FEC524', conf: 'Western' },
+            { id: 'DET', city: 'Detroit', name: 'Pistons', abbr: 'DET', primary: '#C8102E', secondary: '#1D42BA', conf: 'Eastern' },
+            { id: 'GSW', city: 'Golden State', name: 'Warriors', abbr: 'GSW', primary: '#1D428A', secondary: '#FFC72C', conf: 'Western' },
+            { id: 'HOU', city: 'Houston', name: 'Rockets', abbr: 'HOU', primary: '#CE1141', secondary: '#111111', conf: 'Western' },
+            { id: 'IND', city: 'Indiana', name: 'Pacers', abbr: 'IND', primary: '#002D62', secondary: '#FDBB30', conf: 'Eastern' },
+            { id: 'LAC', city: 'LA', name: 'Clippers', abbr: 'LAC', primary: '#1D428A', secondary: '#C8102E', conf: 'Western' },
+            { id: 'LAL', city: 'Los Angeles', name: 'Lakers', abbr: 'LAL', primary: '#552583', secondary: '#FDB927', conf: 'Western' },
+            { id: 'MEM', city: 'Memphis', name: 'Grizzlies', abbr: 'MEM', primary: '#5D76A9', secondary: '#12173F', conf: 'Western' },
+            { id: 'MIA', city: 'Miami', name: 'Heat', abbr: 'MIA', primary: '#98002E', secondary: '#F9A01B', conf: 'Eastern' },
+            { id: 'MIL', city: 'Milwaukee', name: 'Bucks', abbr: 'MIL', primary: '#00471B', secondary: '#EEE1C6', conf: 'Eastern' },
+            { id: 'MIN', city: 'Minnesota', name: 'Timberwolves', abbr: 'MIN', primary: '#0C2340', secondary: '#78BE20', conf: 'Western' },
+            { id: 'NOP', city: 'New Orleans', name: 'Pelicans', abbr: 'NOP', primary: '#0C2340', secondary: '#C8102E', conf: 'Western' },
+            { id: 'NYK', city: 'New York', name: 'Knicks', abbr: 'NYK', primary: '#006BB6', secondary: '#F58426', conf: 'Eastern' },
+            { id: 'OKC', city: 'Oklahoma City', name: 'Thunder', abbr: 'OKC', primary: '#007AC1', secondary: '#EF3B24', conf: 'Western' },
+            { id: 'ORL', city: 'Orlando', name: 'Magic', abbr: 'ORL', primary: '#0077C0', secondary: '#C4CED4', conf: 'Eastern' },
+            { id: 'PHI', city: 'Philadelphia', name: '76ers', abbr: 'PHI', primary: '#006BB6', secondary: '#ED174C', conf: 'Eastern' },
+            { id: 'PHX', city: 'Phoenix', name: 'Suns', abbr: 'PHX', primary: '#1D1160', secondary: '#E56020', conf: 'Western' },
+            { id: 'POR', city: 'Portland', name: 'Trail Blazers', abbr: 'POR', primary: '#E03A3E', secondary: '#111111', conf: 'Western' },
+            { id: 'SAC', city: 'Sacramento', name: 'Kings', abbr: 'SAC', primary: '#5A2D81', secondary: '#63727A', conf: 'Western' },
+            { id: 'SAS', city: 'San Antonio', name: 'Spurs', abbr: 'SAS', primary: '#24272A', secondary: '#C4CED4', conf: 'Western' },
+            { id: 'TOR', city: 'Toronto', name: 'Raptors', abbr: 'TOR', primary: '#CE1141', secondary: '#111111', conf: 'Eastern' },
+            { id: 'UTA', city: 'Utah', name: 'Jazz', abbr: 'UTA', primary: '#002B5C', secondary: '#F9A01B', conf: 'Western' },
+            { id: 'WAS', city: 'Washington', name: 'Wizards', abbr: 'WAS', primary: '#002B5C', secondary: '#E31837', conf: 'Eastern' }
+        ];
+
+        // Application State
+        const state = {
+            awayTeamId: 'NYK',
+            homeTeamId: 'MIA',
+            awayScore: 0,
+            homeScore: 0,
+            awayTimeouts: 7,
+            homeTimeouts: 7,
+            maxTimeouts: 7,
+            timeoutsVisible: false,
+            period: '1ST',
+            clockSeconds: 720,
+            customClockText: null,
+            shotClock: 24,
+            shotClockVisible: true,
+            isRunning: false,
+            possession: 'none',
+            broadcastMode: false,
+            obsBgMode: 0,
+            timerInterval: null,
+            liveSyncEnabled: true,
+            manualOverride: false,
+            espnEvents: [],
+            selectedEspnEventId: '',
+            lastFetchTimestamp: 0,
+            lastFullSlateTimestamp: 0,
+            isFetchingLive: false,
+            pollIntervalMs: 5000,
+            liveGameInProgress: false,
+            lastEspnRawClock: null,
+            liveVisualTicker: null,
+            backgroundPollInterval: null
+        };
+
+        // Initialize Dropdowns, Cache, and On-Look Auto-Refresh
+        function init() {
+            const awaySelect = document.getElementById('away-team-select');
+            const homeSelect = document.getElementById('home-team-select');
+
+            NBA_TEAMS.forEach(team => {
+                const optionLabel = `${team.city} ${team.name} (${team.abbr})`;
+                awaySelect.add(new Option(optionLabel, team.id));
+                homeSelect.add(new Option(optionLabel, team.id));
+            });
+
+            restoreCachedState();
+
+            awaySelect.value = state.awayTeamId;
+            homeSelect.value = state.homeTeamId;
+
+            selectTeam('away', state.awayTeamId, false);
+            selectTeam('home', state.homeTeamId, false);
+            setScore('away', state.awayScore, false);
+            setScore('home', state.homeScore, false);
+            setPeriod(state.period, false);
+            renderTimeouts('away');
+            renderTimeouts('home');
+            setPossession(state.possession);
+            updateClockDisplays();
+            updateLiveSyncUI();
+
+            if (typeof lucide !== 'undefined') {
+                lucide.createIcons();
+            }
+
+            // Keyboard shortcut: Spacebar to start/pause manual clock when not typing in an input
+            document.addEventListener('keydown', (e) => {
+                if (e.code === 'Space' && !['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(document.activeElement.tagName)) {
+                    e.preventDefault();
+                    toggleClock();
+                }
+            });
+
+            // Attach automatic refresh when switching back to this tab or window
+            attachOnLookAutoRefresh();
+        }
+
+        // Save/Restore last score reading so returning to the tab shows instant state before fetch resolves
+        function saveCachedState() {
+            try {
+                const payload = {
+                    awayTeamId: state.awayTeamId,
+                    homeTeamId: state.homeTeamId,
+                    awayScore: state.awayScore,
+                    homeScore: state.homeScore,
+                    period: state.period,
+                    clockSeconds: state.clockSeconds,
+                    customClockText: state.customClockText,
+                    selectedEspnEventId: state.selectedEspnEventId
+                };
+                localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(payload));
+            } catch (e) {
+                // Ignore localStorage restrictions
+            }
+        }
+
+        function restoreCachedState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_CACHE_KEY);
+                if (!raw) return;
+                const saved = JSON.parse(raw);
+                if (saved.awayTeamId) state.awayTeamId = saved.awayTeamId;
+                if (saved.homeTeamId) state.homeTeamId = saved.homeTeamId;
+                if (typeof saved.awayScore === 'number') state.awayScore = saved.awayScore;
+                if (typeof saved.homeScore === 'number') state.homeScore = saved.homeScore;
+                if (saved.period) state.period = saved.period;
+                if (typeof saved.clockSeconds === 'number') state.clockSeconds = saved.clockSeconds;
+                if (saved.customClockText !== undefined) state.customClockText = saved.customClockText;
+                if (saved.selectedEspnEventId) state.selectedEspnEventId = saved.selectedEspnEventId;
+            } catch (e) {
+                // Ignore parse errors
+            }
+        }
+
+        // Team Selection & Dynamic Color Theme Engine
+        function selectTeam(side, teamId, triggerSync = true, customLogoUrl = null) {
+            const team = NBA_TEAMS.find(t => t.id === teamId);
+            if (!team) return;
+
+            const logoUrl = customLogoUrl || getTeamLogoUrl(team.id);
+
+            if (side === 'away') {
+                state.awayTeamId = teamId;
+                document.getElementById('away-team-select').value = teamId;
+                document.getElementById('away-banner').style.backgroundColor = team.primary;
+                document.getElementById('away-accent-bar').style.backgroundColor = team.secondary;
+                document.getElementById('away-badge').style.backgroundColor = team.primary;
+                document.getElementById('away-badge').style.borderColor = team.secondary;
+                document.getElementById('away-badge-abbr').textContent = team.abbr;
+                document.getElementById('away-badge-abbr').classList.add('hidden');
+                const awayImg = document.getElementById('away-logo-img');
+                awayImg.classList.remove('hidden');
+                awayImg.alt = `${team.city} ${team.name} Logo`;
+                awayImg.src = logoUrl;
+                document.getElementById('away-city').textContent = team.city;
+                document.getElementById('away-name').textContent = team.name;
+                document.getElementById('away-conf-tag').textContent = team.conf;
+            } else {
+                state.homeTeamId = teamId;
+                document.getElementById('home-team-select').value = teamId;
+                document.getElementById('home-banner').style.backgroundColor = team.primary;
+                document.getElementById('home-accent-bar').style.backgroundColor = team.secondary;
+                document.getElementById('home-badge').style.backgroundColor = team.primary;
+                document.getElementById('home-badge').style.borderColor = team.secondary;
+                document.getElementById('home-badge-abbr').textContent = team.abbr;
+                document.getElementById('home-badge-abbr').classList.add('hidden');
+                const homeImg = document.getElementById('home-logo-img');
+                homeImg.classList.remove('hidden');
+                homeImg.alt = `${team.city} ${team.name} Logo`;
+                homeImg.src = logoUrl;
+                document.getElementById('home-city').textContent = team.city;
+                document.getElementById('home-name').textContent = team.name;
+                document.getElementById('home-conf-tag').textContent = team.conf;
+            }
+
+            const awayT = NBA_TEAMS.find(t => t.id === state.awayTeamId);
+            const homeT = NBA_TEAMS.find(t => t.id === state.homeTeamId);
+            document.getElementById('matchup-subtitle').textContent = `${awayT.abbr} @ ${homeT.abbr}`;
+
+            if (triggerSync) {
+                state.selectedEspnEventId = '';
+                state.manualOverride = false;
+                updateLiveSyncUI();
+                if (state.liveSyncEnabled) {
+                    syncLiveScoresFromEspn(true);
+                }
+            }
+            saveCachedState();
+        }
+
+        // Swap Away and Home Teams, Scores, and Timeouts
+        function swapTeams() {
+            const tempTeam = state.awayTeamId;
+            const tempScore = state.awayScore;
+            const tempTo = state.awayTimeouts;
+
+            state.awayScore = state.homeScore;
+            state.homeScore = tempScore;
+            state.awayTimeouts = state.homeTimeouts;
+            state.homeTimeouts = tempTo;
+
+            selectTeam('away', state.homeTeamId, false);
+            selectTeam('home', tempTeam, false);
+            setScore('away', state.awayScore, false);
+            setScore('home', state.homeScore, false);
+            renderTimeouts('away');
+            renderTimeouts('home');
+
+            if (state.possession === 'away') setPossession('home');
+            else if (state.possession === 'home') setPossession('away');
+            saveCachedState();
+        }
+
+        // Score Management
+        function adjustScore(side, delta, isManual = false) {
+            if (isManual) enableManualOverride();
+            if (side === 'away') {
+                setScore('away', Math.max(0, state.awayScore + delta), false);
+            } else {
+                setScore('home', Math.max(0, state.homeScore + delta), false);
+            }
+        }
+
+        function setScore(side, val, isManual = false) {
+            if (isManual) enableManualOverride();
+            const cleanVal = Math.max(0, Math.min(999, parseInt(val, 10) || 0));
+            if (side === 'away') {
+                state.awayScore = cleanVal;
+                document.getElementById('away-score-display').textContent = cleanVal;
+                document.getElementById('away-score-input').value = cleanVal;
+            } else {
+                state.homeScore = cleanVal;
+                document.getElementById('home-score-display').textContent = cleanVal;
+                document.getElementById('home-score-input').value = cleanVal;
+            }
+            saveCachedState();
+        }
+
+        function handleDirectScoreInput(side, rawVal) {
+            if (rawVal === '') return;
+            setScore(side, rawVal, true);
+        }
+
+        // Timeouts Management
+        function renderTimeouts(side) {
+            const count = side === 'away' ? state.awayTimeouts : state.homeTimeouts;
+            const container = document.getElementById(`${side}-timeouts-display`);
+            const countLabel = document.getElementById(`${side}-to-count`);
+            countLabel.textContent = count;
+            container.innerHTML = '';
+
+            for (let i = 1; i <= state.maxTimeouts; i++) {
+                const bar = document.createElement('button');
+                bar.type = 'button';
+                bar.className = `h-2 w-4 sm:w-5 rounded-sm transition-all duration-200 cursor-pointer ${
+                    i <= count 
+                        ? 'bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.75)]' 
+                        : 'bg-black/40 border border-white/15 hover:bg-white/20'
+                }`;
+                bar.onclick = () => {
+                    const newVal = (count === i) ? i - 1 : i;
+                    if (side === 'away') state.awayTimeouts = newVal;
+                    else state.homeTimeouts = newVal;
+                    renderTimeouts(side);
+                };
+                container.appendChild(bar);
+            }
+        }
+
+        function changeTimeouts(side, delta) {
+            if (side === 'away') {
+                state.awayTimeouts = Math.max(0, Math.min(state.maxTimeouts, state.awayTimeouts + delta));
+            } else {
+                state.homeTimeouts = Math.max(0, Math.min(state.maxTimeouts, state.homeTimeouts + delta));
+            }
+            renderTimeouts(side);
+        }
+
+        function toggleTimeoutsVisibility() {
+            state.timeoutsVisible = !state.timeoutsVisible;
+            const awayRow = document.getElementById('away-timeouts-row');
+            const homeRow = document.getElementById('home-timeouts-row');
+            const btn = document.getElementById('to-vis-btn');
+            if (state.timeoutsVisible) {
+                awayRow.classList.remove('hidden');
+                homeRow.classList.remove('hidden');
+                if (btn) btn.textContent = 'Hide';
+            } else {
+                awayRow.classList.add('hidden');
+                homeRow.classList.add('hidden');
+                if (btn) btn.textContent = 'Show';
+            }
+        }
+
+        // Period Management
+        function setPeriod(periodLabel, isManual = false) {
+            if (isManual) enableManualOverride();
+            state.period = periodLabel;
+            document.getElementById('period-display').textContent = periodLabel;
+
+            document.querySelectorAll('.period-btn').forEach(btn => {
+                if (btn.dataset.period === periodLabel) {
+                    btn.className = 'period-btn py-1.5 rounded-lg text-xs font-black transition bg-amber-500 text-slate-950 shadow';
+                } else {
+                    btn.className = 'period-btn py-1.5 rounded-lg text-xs font-bold transition text-slate-400 hover:text-white hover:bg-slate-800/70';
+                }
+            });
+            saveCachedState();
+        }
+
+        // Clock Management
+        function updateClockDisplays() {
+            const mins = Math.floor(state.clockSeconds / 60);
+            const secs = state.clockSeconds % 60;
+            const formatted = state.customClockText || `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+            document.getElementById('game-clock-display').textContent = formatted;
+            document.getElementById('clock-min-input').value = mins;
+            document.getElementById('clock-sec-input').value = String(secs).padStart(2, '0');
+
+            const scEl = document.getElementById('shot-clock-display');
+            scEl.textContent = state.shotClock;
+            if (state.shotClock <= 5) {
+                scEl.classList.add('animate-pulse', 'text-red-400');
+            } else {
+                scEl.classList.remove('animate-pulse', 'text-red-400');
+            }
+        }
+
+        function applyCustomClock() {
+            enableManualOverride();
+            state.customClockText = null;
+            const m = Math.max(0, Math.min(99, parseInt(document.getElementById('clock-min-input').value, 10) || 0));
+            const s = Math.max(0, Math.min(59, parseInt(document.getElementById('clock-sec-input').value, 10) || 0));
+            state.clockSeconds = m * 60 + s;
+            updateClockDisplays();
+            saveCachedState();
+        }
+
+        function resetGameClock(mins, secs) {
+            enableManualOverride();
+            if (state.isRunning) toggleClock();
+            state.customClockText = null;
+            state.clockSeconds = mins * 60 + secs;
+            state.shotClock = 24;
+            updateClockDisplays();
+            saveCachedState();
+        }
+
+        function resetShotClock(val) {
+            state.shotClock = val;
+            updateClockDisplays();
+        }
+
+        function toggleShotClockVisibility() {
+            state.shotClockVisible = !state.shotClockVisible;
+            const container = document.getElementById('shot-clock-container');
+            const btn = document.getElementById('sc-vis-btn');
+            if (state.shotClockVisible) {
+                container.classList.remove('hidden');
+                btn.textContent = 'Hide';
+            } else {
+                container.classList.add('hidden');
+                btn.textContent = 'Show';
+            }
+        }
+
+        function toggleClock() {
+            const btn = document.getElementById('clock-toggle-btn');
+            if (state.isRunning) {
+                clearInterval(state.timerInterval);
+                state.isRunning = false;
+                btn.className = 'w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition active:scale-98';
+                btn.innerHTML = `<i data-lucide="play" class="w-4 h-4 fill-current"></i><span>Start Game Clock</span>`;
+            } else {
+                if (state.clockSeconds <= 0) return;
+                enableManualOverride();
+                state.customClockText = null;
+                state.isRunning = true;
+                btn.className = 'w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-amber-600/20 transition active:scale-98';
+                btn.innerHTML = `<i data-lucide="pause" class="w-4 h-4 fill-current"></i><span>Pause Game Clock</span>`;
+
+                state.timerInterval = setInterval(() => {
+                    if (state.clockSeconds > 0) {
+                        state.clockSeconds--;
+                        if (state.shotClock > 0) {
+                            state.shotClock--;
+                        }
+                        updateClockDisplays();
+                    } else {
+                        toggleClock();
+                    }
+                }, 1000);
+            }
+            if (typeof lucide !== 'undefined') {
+                lucide.createIcons();
+            }
+        }
+
+        // Possession Indicator
+        function setPossession(side) {
+            state.possession = side;
+            const awayBadge = document.getElementById('away-possession-badge');
+            const homeBadge = document.getElementById('home-possession-badge');
+
+            awayBadge.style.opacity = side === 'away' ? '1' : '0';
+            homeBadge.style.opacity = side === 'home' ? '1' : '0';
+
+            const btnStyles = {
+                away: document.getElementById('poss-away-btn'),
+                none: document.getElementById('poss-none-btn'),
+                home: document.getElementById('poss-home-btn')
+            };
+
+            Object.keys(btnStyles).forEach(key => {
+                if (key === side) {
+                    btnStyles[key].className = 'py-1.5 rounded-lg bg-amber-500 text-slate-950 font-black text-xs transition shadow';
+                } else {
+                    btnStyles[key].className = 'py-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white font-bold text-xs transition';
+                }
+            });
+        }
+
+        // Broadcast / OBS Overlay Mode
+        function toggleBroadcastMode() {
+            state.broadcastMode = !state.broadcastMode;
+            const header = document.getElementById('top-header');
+            const liveBar = document.getElementById('live-sync-bar');
+            const controls = document.getElementById('control-panel');
+            const footer = document.getElementById('bottom-footer');
+            const floatingBar = document.getElementById('broadcast-floating-bar');
+
+            if (state.broadcastMode) {
+                header.classList.add('hidden');
+                liveBar.classList.add('hidden');
+                controls.classList.add('hidden');
+                footer.classList.add('hidden');
+                floatingBar.classList.remove('hidden');
+                document.body.classList.add('obs-mode');
+            } else {
+                header.classList.remove('hidden');
+                liveBar.classList.remove('hidden');
+                controls.classList.remove('hidden');
+                footer.classList.remove('hidden');
+                floatingBar.classList.add('hidden');
+                document.body.classList.remove('obs-mode', 'obs-chroma');
+                state.obsBgMode = 0;
+                document.getElementById('chroma-label').textContent = 'BG: Dark';
+            }
+        }
+
+        function cycleObsBackground() {
+            state.obsBgMode = (state.obsBgMode + 1) % 2;
+            const label = document.getElementById('chroma-label');
+            if (state.obsBgMode === 1) {
+                document.body.classList.add('obs-chroma');
+                label.textContent = 'BG: Chroma Green';
+            } else {
+                document.body.classList.remove('obs-chroma');
+                label.textContent = 'BG: Dark';
+            }
+        }
+
+        // =========================================================================
+        // LIVE ESPN NBA SCOREBOARD SYNC & AUTOMATIC "ON-LOOK" TAB/WINDOW REFRESH
+        // =========================================================================
+
+        function enableManualOverride() {
+            if (!state.manualOverride) {
+                state.manualOverride = true;
+                updateLiveSyncUI();
+            }
+        }
+
+        function toggleLiveSync() {
+            state.liveSyncEnabled = !state.liveSyncEnabled;
+            if (state.liveSyncEnabled) {
+                state.manualOverride = false;
+                syncLiveScoresFromEspn(true);
+            }
+            updateLiveSyncUI();
+        }
+
+        function manualRefreshLiveSync() {
+            state.liveSyncEnabled = true;
+            state.manualOverride = false;
+            updateLiveSyncUI();
+            syncLiveScoresFromEspn(true);
+        }
+
+        function updateLiveSyncUI() {
+            const toggleBtn = document.getElementById('live-sync-toggle-btn');
+            const dot = document.getElementById('live-sync-dot');
+            const btnLabel = document.getElementById('live-sync-btn-label');
+            const overridePill = document.getElementById('manual-override-pill');
+
+            if (state.liveSyncEnabled && !state.manualOverride) {
+                toggleBtn.className = 'flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-xs sm:text-sm font-bold border border-emerald-500/40 transition active:scale-95';
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+                btnLabel.textContent = 'Live Sync: ON';
+                overridePill.classList.add('hidden');
+            } else if (state.manualOverride) {
+                toggleBtn.className = 'flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-xs sm:text-sm font-bold border border-amber-500/40 transition active:scale-95';
+                dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+                btnLabel.textContent = 'Resume Live Sync';
+                overridePill.classList.remove('hidden');
+            } else {
+                toggleBtn.className = 'flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-400 text-xs sm:text-sm font-bold border border-slate-700 transition active:scale-95';
+                dot.className = 'w-2 h-2 rounded-full bg-slate-500';
+                btnLabel.textContent = 'Live Sync: OFF';
+                overridePill.classList.add('hidden');
+            }
+        }
+
+        function setLiveStatusText(text, isError = false) {
+            const statusEl = document.getElementById('live-sync-status');
+            if (!statusEl) return;
+            statusEl.textContent = text;
+            statusEl.className = isError
+                ? 'text-[11px] text-amber-400 truncate max-w-md font-medium'
+                : 'text-[11px] text-slate-400 truncate max-w-md';
+        }
+
+        function formatPeriodFromEspn(periodNum, stateName, isHalftime = false) {
+            if (stateName === 'post') return 'FINAL';
+            if (stateName === 'pre') return 'PRE';
+            if (isHalftime) return 'HALF';
+            if (periodNum === 1) return '1ST';
+            if (periodNum === 2) return '2ND';
+            if (periodNum === 3) return '3RD';
+            if (periodNum === 4) return '4TH';
+            if (periodNum === 5) return 'OT';
+            if (periodNum > 5) return `${periodNum - 4}OT`;
+            return '1ST';
+        }
+
+        function applyEspnClockAndStatus(comp) {
+            const status = comp.status || {};
+            const statusType = status.type || {};
+            const stateName = statusType.state || 'in';
+            const displayClock = String(status.displayClock || '').trim();
+            const shortDetail = String(statusType.shortDetail || '').trim();
+            const isHalftime = statusType.name === 'STATUS_HALFTIME' || shortDetail.toUpperCase().includes('HALF');
+
+            const periodLabel = formatPeriodFromEspn(status.period || 1, stateName, isHalftime);
+            setPeriod(periodLabel, false);
+
+            const feedLabel = document.getElementById('broadcast-feed-label');
+            const liveDot = document.getElementById('live-indicator-dot');
+            if (stateName === 'in') {
+                feedLabel.textContent = `NBA LIVE • ${shortDetail || periodLabel}`;
+                liveDot.className = 'w-2 h-2 rounded-full bg-red-500 animate-pulse';
+            } else if (stateName === 'post') {
+                feedLabel.textContent = `NBA FINAL • ${shortDetail || 'FINAL'}`;
+                liveDot.className = 'w-2 h-2 rounded-full bg-slate-500';
+            } else {
+                feedLabel.textContent = `NBA UPCOMING • ${shortDetail || 'PREGAME'}`;
+                liveDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+            }
+
+            if (state.isRunning) {
+                toggleClock();
+            }
+
+            const prevRawClock = state.lastEspnRawClock;
+            state.lastEspnRawClock = `${stateName}:${displayClock}`;
+
+            if (stateName === 'post' || statusType.completed) {
+                state.liveGameInProgress = false;
+                state.clockSeconds = 0;
+                state.customClockText = '00:00';
+            } else if (stateName === 'pre') {
+                state.liveGameInProgress = false;
+                state.clockSeconds = 720;
+                const timeMatch = shortDetail.match(/(\d{1,2}:\d{2}\s*[AP]M)/i);
+                state.customClockText = timeMatch ? timeMatch[1].toUpperCase() : '12:00';
+            } else if (isHalftime) {
+                state.liveGameInProgress = false;
+                state.clockSeconds = 0;
+                state.customClockText = 'HALF';
+            } else if (displayClock.includes(':')) {
+                const parts = displayClock.split(':');
+                const mins = parseInt(parts[0], 10) || 0;
+                const secs = Math.floor(parseFloat(parts[1]) || 0);
+                const espnTotalSecs = mins * 60 + secs;
+
+                // If ESPN returns the exact same clock twice in a row, the whistle blew / clock is stopped
+                const clockIsStopped = (prevRawClock === state.lastEspnRawClock);
+                state.liveGameInProgress = (stateName === 'in' && !clockIsStopped && espnTotalSecs > 0);
+
+                // Anti-rubber-band: if our local 1s clock is 1-4s ahead of ESPN's slightly delayed feed while running, don't jump backwards
+                const driftAhead = state.clockSeconds - espnTotalSecs;
+                const shouldHoldSmoothLead = state.liveGameInProgress && driftAhead < 0 && driftAhead >= -4 && !state.customClockText;
+
+                if (!shouldHoldSmoothLead) {
+                    state.clockSeconds = espnTotalSecs;
+                    state.customClockText = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+                }
+            } else {
+                const secs = Math.ceil(parseFloat(displayClock) || 0);
+                state.liveGameInProgress = false;
+                state.clockSeconds = secs;
+                state.customClockText = displayClock;
+            }
+            updateClockDisplays();
+        }
+
+        function formatEspnDateParam(offsetDays = 0) {
+            const d = new Date();
+            d.setDate(d.getDate() + offsetDays);
+            const yyyy = d.getFullYear();
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const dd = String(d.getDate()).padStart(2, '0');
+            return `${yyyy}${mm}${dd}`;
+        }
+
+        async function syncLiveScoresFromEspn(force = false) {
+            if (state.isFetchingLive) return;
+            const now = Date.now();
+            if (!force && now - state.lastFetchTimestamp < 850) return;
+
+            state.isFetchingLive = true;
+            state.lastFetchTimestamp = now;
+
+            const icon = document.getElementById('sync-now-icon');
+            if (icon) icon.classList.add('animate-spin');
+
+            try {
+                const fetchFullSlate = force || (now - state.lastFullSlateTimestamp > 60000) || state.espnEvents.length === 0;
+                let uniqueEvents = [];
+
+                if (fetchFullSlate) {
+                    state.lastFullSlateTimestamp = now;
+                    const dateOffsets = [0, 1, 2];
+                    const responses = await Promise.all(
+                        dateOffsets.map(offset =>
+                            fetch(`${ESPN_NBA_SCOREBOARD_URL}?dates=${formatEspnDateParam(offset)}`, { cache: 'no-store' })
+                                .then(r => (r.ok ? r.json() : { events: [] }))
+                                .catch(() => ({ events: [] }))
+                        )
+                    );
+
+                    const mergedEventsMap = new Map();
+                    responses.forEach(data => {
+                        (data.events || []).forEach(ev => {
+                            if (ev && ev.id) mergedEventsMap.set(ev.id, ev);
+                        });
+                    });
+                    uniqueEvents = Array.from(mergedEventsMap.values());
+                } else {
+                    const res = await fetch(ESPN_NBA_SCOREBOARD_URL, { cache: 'no-store' });
+                    if (res.ok) {
+                        const todayData = await res.json();
+                        const mergedEventsMap = new Map(state.espnEvents.map(ev => [ev.id, ev]));
+                        (todayData.events || []).forEach(ev => {
+                            if (ev && ev.id) mergedEventsMap.set(ev.id, ev);
+                        });
+                        uniqueEvents = Array.from(mergedEventsMap.values());
+                    } else {
+                        uniqueEvents = state.espnEvents;
+                    }
+                }
+
+                // Sort: LIVE games first, then UPCOMING, then FINAL
+                const stateOrder = { in: 0, pre: 1, post: 2 };
+                uniqueEvents.sort((a, b) => {
+                    const sa = stateOrder[a.competitions?.[0]?.status?.type?.state] ?? 1;
+                    const sb = stateOrder[b.competitions?.[0]?.status?.type?.state] ?? 1;
+                    if (sa !== sb) return sa - sb;
+                    return new Date(a.date || 0) - new Date(b.date || 0);
+                });
+
+                state.espnEvents = uniqueEvents;
+                populateEspnGamesDropdown(uniqueEvents);
+
+                if (!state.liveSyncEnabled || state.manualOverride) {
+                    setLiveStatusText('Live sync paused (Manual Override active)');
+                    return;
+                }
+
+                let matchedEvent = null;
+                if (state.selectedEspnEventId) {
+                    matchedEvent = uniqueEvents.find(ev => ev.id === state.selectedEspnEventId);
+                }
+
+                if (!matchedEvent) {
+                    matchedEvent = uniqueEvents.find(ev => {
+                        const competitors = ev.competitions?.[0]?.competitors || [];
+                        const awayAbbr = normalizeTeamAbbr(competitors.find(c => c.homeAway === 'away')?.team?.abbreviation);
+                        const homeAbbr = normalizeTeamAbbr(competitors.find(c => c.homeAway === 'home')?.team?.abbreviation);
+                        return (
+                            (awayAbbr === state.awayTeamId && homeAbbr === state.homeTeamId) ||
+                            (awayAbbr === state.homeTeamId && homeAbbr === state.awayTeamId)
+                        );
+                    });
+                }
+
+                const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+                if (!matchedEvent) {
+                    const awayT = NBA_TEAMS.find(t => t.id === state.awayTeamId);
+                    const homeT = NBA_TEAMS.find(t => t.id === state.homeTeamId);
+                    setLiveStatusText(`No ${awayT?.abbr || ''} vs ${homeT?.abbr || ''} game in next 3 days (checked ${timeStr})`);
+                    return;
+                }
+
+                state.selectedEspnEventId = matchedEvent.id;
+                document.getElementById('espn-game-select').value = matchedEvent.id;
+                applyEspnEventToBoard(matchedEvent, timeStr);
+            } catch (err) {
+                console.warn('ESPN NBA Live Sync Error:', err);
+                setLiveStatusText('Could not reach ESPN feed — check connection or click Sync Now', true);
+            } finally {
+                state.isFetchingLive = false;
+                if (icon) icon.classList.remove('animate-spin');
+            }
+        }
+
+        function populateEspnGamesDropdown(events) {
+            const select = document.getElementById('espn-game-select');
+            if (!select) return;
+
+            const currentVal = state.selectedEspnEventId || select.value;
+            select.innerHTML = '';
+
+            if (!events.length) {
+                select.add(new Option('No NBA games found on schedule', ''));
+                return;
+            }
+
+            const liveCount = events.filter(ev => ev.competitions?.[0]?.status?.type?.state === 'in').length;
+            const placeholderText = liveCount > 0
+                ? `Switch Live / Upcoming Games (${liveCount} LIVE)...`
+                : `Switch NBA Matchups (${events.length} scheduled)...`;
+            select.add(new Option(placeholderText, ''));
+
+            events.forEach(ev => {
+                const comp = ev.competitions?.[0];
+                if (!comp) return;
+                const competitors = comp.competitors || [];
+                const away = competitors.find(c => c.homeAway === 'away');
+                const home = competitors.find(c => c.homeAway === 'home');
+                const awayAbbr = normalizeTeamAbbr(away?.team?.abbreviation);
+                const homeAbbr = normalizeTeamAbbr(home?.team?.abbreviation);
+                const awayPts = away?.score ?? '0';
+                const homePts = home?.score ?? '0';
+                const detail = comp.status?.type?.shortDetail || '';
+                const stateName = comp.status?.type?.state || '';
+                const prefix = stateName === 'in' ? '🔴 LIVE: ' : stateName === 'post' ? '✅ FINAL: ' : '🕒 UPCOMING: ';
+
+                const label = `${prefix}${awayAbbr} ${awayPts} @ ${homeAbbr} ${homePts} (${detail})`;
+                select.add(new Option(label, ev.id));
+            });
+
+            if (currentVal && events.some(ev => ev.id === currentVal)) {
+                select.value = currentVal;
+            }
+        }
+
+        function selectEspnGame(eventId) {
+            if (!eventId) return;
+            state.selectedEspnEventId = eventId;
+            state.liveSyncEnabled = true;
+            state.manualOverride = false;
+            updateLiveSyncUI();
+
+            const ev = state.espnEvents.find(e => e.id === eventId);
+            if (ev) {
+                const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                applyEspnEventToBoard(ev, timeStr);
+            } else {
+                syncLiveScoresFromEspn(true);
+            }
+        }
+
+        function applyEspnEventToBoard(ev, timeStr) {
+            const comp = ev.competitions?.[0];
+            if (!comp) return;
+
+            const competitors = comp.competitors || [];
+            const awayComp = competitors.find(c => c.homeAway === 'away');
+            const homeComp = competitors.find(c => c.homeAway === 'home');
+
+            const awayId = normalizeTeamAbbr(awayComp?.team?.abbreviation);
+            const homeId = normalizeTeamAbbr(homeComp?.team?.abbreviation);
+
+            if (awayId && awayId !== state.awayTeamId) {
+                selectTeam('away', awayId, false, awayComp?.team?.logo || null);
+            }
+            if (homeId && homeId !== state.homeTeamId) {
+                selectTeam('home', homeId, false, homeComp?.team?.logo || null);
+            }
+
+            const awayScore = parseInt(awayComp?.score ?? '0', 10) || 0;
+            const homeScore = parseInt(homeComp?.score ?? '0', 10) || 0;
+
+            setScore('away', awayScore, false);
+            setScore('home', homeScore, false);
+            applyEspnClockAndStatus(comp);
+            saveCachedState();
+
+            const detail = comp.status?.type?.shortDetail || '';
+            setLiveStatusText(`Synced ${awayId} ${awayScore} @ ${homeId} ${homeScore} (${detail}) • Updated ${timeStr}`);
+        }
+
+        function updatePollRate(newMs) {
+            state.pollIntervalMs = parseInt(newMs, 10) || 5000;
+            restartBackgroundPoller();
+            if (state.liveSyncEnabled && !state.manualOverride) {
+                syncLiveScoresFromEspn(true);
+            }
+        }
+
+        function restartBackgroundPoller() {
+            if (state.backgroundPollInterval) {
+                clearInterval(state.backgroundPollInterval);
+            }
+            state.backgroundPollInterval = setInterval(() => {
+                if (document.visibilityState === 'visible' && state.liveSyncEnabled && !state.manualOverride) {
+                    syncLiveScoresFromEspn(false);
+                }
+            }, state.pollIntervalMs);
+        }
+
+        function attachOnLookAutoRefresh() {
+            const onLookHandler = () => {
+                if (document.visibilityState === 'visible' && state.liveSyncEnabled && !state.manualOverride) {
+                    syncLiveScoresFromEspn(false);
+                }
+            };
+
+            document.addEventListener('visibilitychange', onLookHandler);
+            window.addEventListener('focus', onLookHandler);
+
+            syncLiveScoresFromEspn(true);
+            restartBackgroundPoller();
+
+            if (state.liveVisualTicker) clearInterval(state.liveVisualTicker);
+            state.liveVisualTicker = setInterval(() => {
+                if (
+                    document.visibilityState === 'visible' &&
+                    state.liveSyncEnabled &&
+                    !state.manualOverride &&
+                    state.liveGameInProgress &&
+                    state.clockSeconds > 0
+                ) {
+                    state.clockSeconds--;
+                    state.customClockText = null;
+                    updateClockDisplays();
+                }
+            }, 1000);
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
